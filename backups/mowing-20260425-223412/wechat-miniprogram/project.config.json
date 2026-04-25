@@ -1,0 +1,8 @@
+{
+  "miniprogramRoot": "wechat-miniprogram/",
+  "projectname": "wasteland-neon-tank",
+  "description": "Wasteland neon tank survivor prototype",
+  "setting": {
+    "urlCheck": false
+  }
+}

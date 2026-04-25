@@ -1,0 +1,189 @@
+{
+  "__comment": "数值模板（带注释版）。所有业务字段保持机器可读；__comment / _desc 字段仅用于解释，不参与游戏逻辑。",
+  "version": "0.1.0",
+  "_desc_version": "配置版本号。建议每次上线前+1，便于回溯线上数值。",
+
+  "player": {
+    "__comment": "玩家基础属性。这里定义的是开局值，不含升级与临时 buff。",
+    "hp": 200,
+    "_desc_hp": "开局最大生命。越高容错越大，但会稀释闪避/操作价值。",
+    "speed": 225,
+    "_desc_speed": "移动速度（像素/秒）。建议改动幅度不要超过±15%，否则手感变化会很大。",
+    "pickup_base": 26,
+    "_desc_pickup_base": "基础吸附半径（像素，不含理财 buff）。影响金币与经验获取节奏。"
+  },
+
+  "main_weapon": {
+    "__comment": "主炮：低频重击 + 弹药约束。核心爽点来自命中反馈与溅射。",
+    "interval_sec": 2.0,
+    "_desc_interval_sec": "主炮基础射击间隔（秒）。越小爆发越密集。",
+    "damage": 95,
+    "_desc_damage": "主炮单发直伤。与溅射系数叠加后影响清怪拐点。",
+    "bullet_speed": 430,
+    "_desc_bullet_speed": "炮弹飞行速度。太低会导致命中滞后，太高会削弱弹道观感。",
+    "mag_capacity": 16,
+    "_desc_mag_capacity": "弹仓容量。决定连续输出窗口长度。",
+    "reload_time_sec": 3.5,
+    "_desc_reload_time_sec": "一次自动装填读条时长（秒）。越高越强调经济压力和副炮补位。",
+    "shell_cost_base": 8,
+    "_desc_shell_cost_base": "每发炮弹基础成本。真实成本=基础成本×(1+0.13×(主炮等级-1))。",
+    "splash_radius": 54,
+    "_desc_splash_radius": "命中后“目标身后”溅射半径（像素）。",
+    "splash_damage_ratio": 0.55,
+    "_desc_splash_damage_ratio": "溅射伤害系数（相对主炮单发伤害比例）。",
+    "level_growth": {
+      "__comment": "主炮每次“主炮强化”升级时生效的成长项。",
+      "damage_add": 18,
+      "_desc_damage_add": "每级固定增加的主炮伤害。",
+      "interval_mul": 0.92,
+      "_desc_interval_mul": "每级射击间隔乘数（<1 表示加快）。",
+      "reload_mul": 0.93,
+      "_desc_reload_mul": "每级填装时间乘数（<1 表示填装更快）。",
+      "mag_add_every_n_level": 2,
+      "_desc_mag_add_every_n_level": "每 N 级增加 1 发弹仓上限。",
+      "splash_radius_add": 5,
+      "_desc_splash_radius_add": "每级溅射半径增量。"
+    }
+  },
+
+  "sub_weapon": {
+    "__comment": "副炮：高频补伤。当前定位为稳定输出+连锁扩散。",
+    "interval_sec": 0.5,
+    "_desc_interval_sec": "副炮基础间隔（秒）。当前为每秒约2发。",
+    "damage_ratio_to_enemy_hp": 0.2,
+    "_desc_damage_ratio_to_enemy_hp": "副炮对单体伤害=目标最大生命×该比例（再叠加感电等额外伤害）。",
+    "bullet_speed": 350,
+    "_desc_bullet_speed": "副炮子弹速度。",
+    "range_px": 150,
+    "_desc_range_px": "副炮索敌最大距离（像素）。当前约为5个战车身位。",
+    "chain": {
+      "__comment": "副炮闪电溅射基础值。",
+      "chance": 0.0,
+      "_desc_chance": "基础连锁概率。0表示开局不触发，靠升级获得。",
+      "damage_ratio": 0.32,
+      "_desc_damage_ratio": "连锁伤害=主命中伤害×该比例。",
+      "range_px": 130,
+      "_desc_range_px": "连锁可跳转目标最大距离。"
+    },
+    "level_growth": {
+      "__comment": "副炮每次“副炮强化”升级成长项。",
+      "interval_mul": 0.9,
+      "_desc_interval_mul": "每级射击间隔乘数。",
+      "damage_ratio_add": 0.012,
+      "_desc_damage_ratio_add": "每级增加的伤害比例（相对目标最大生命）。",
+      "range_add": 8,
+      "_desc_range_add": "每级副炮索敌范围增加值。",
+      "chain_chance_add": 0.12,
+      "_desc_chain_chance_add": "每级连锁触发率增量。",
+      "chain_damage_ratio_add": 0.08,
+      "_desc_chain_damage_ratio_add": "每级连锁伤害比例增量。",
+      "chain_range_add": 12,
+      "_desc_chain_range_add": "每级连锁范围增量。"
+    }
+  },
+
+  "ai_modules": {
+    "__comment": "AI 模组三能力。用于控制触发频率和效果强度。",
+    "electro_suppression": {
+      "interval_sec": 12.0,
+      "_desc_interval_sec": "电磁压制触发间隔。",
+      "stun_duration_sec": 1.6,
+      "_desc_stun_duration_sec": "敌人呆滞时长（停止移动）。"
+    },
+    "shock_ammo": {
+      "interval_sec": 13.0,
+      "_desc_interval_sec": "弹药感电触发间隔。",
+      "buff_duration_sec": 5.0,
+      "_desc_buff_duration_sec": "感电弹药持续时间。",
+      "shock_duration_sec": 2.8,
+      "_desc_shock_duration_sec": "敌人身上感电状态持续时间。",
+      "extra_damage": 4,
+      "_desc_extra_damage": "感电目标被后续命中时追加的固定伤害。",
+      "haste": 0.12,
+      "_desc_haste": "感电弹药期间攻速提升比例。"
+    },
+    "finance_expert": {
+      "interval_sec": 12.0,
+      "_desc_interval_sec": "理财专家触发间隔。",
+      "buff_duration_sec": 6.0,
+      "_desc_buff_duration_sec": "拾取范围提升持续时间。",
+      "pickup_bonus": 96,
+      "_desc_pickup_bonus": "理财 buff 生效时额外拾取半径。",
+      "interest_rate_per_sec": 0.018,
+      "_desc_interest_rate_per_sec": "理财 buff 生效时每秒金币增殖比例（按当前余额）。"
+    }
+  },
+
+  "enemy": {
+    "__comment": "敌人基础模型（普通敌）。随时间线性成长。",
+    "hp_base": 38,
+    "_desc_hp_base": "0秒时基础血量。",
+    "hp_time_scale": 0.022,
+    "_desc_hp_time_scale": "血量随时间成长因子。实际为 hp_base × (1 + t × scale)。",
+    "speed_min": 54,
+    "_desc_speed_min": "初始速度随机下限。",
+    "speed_max": 88,
+    "_desc_speed_max": "初始速度随机上限。",
+    "speed_initial_multiplier": 0.8,
+    "_desc_speed_initial_multiplier": "初始速度倍率。当前为降低20%后的参数。",
+    "speed_time_add_per_sec": 1.25,
+    "_desc_speed_time_add_per_sec": "速度随时间每秒增加值。",
+    "damage_base": 10,
+    "_desc_damage_base": "初始碰撞伤害。",
+    "damage_time_add_per_sec": 0.07,
+    "_desc_damage_time_add_per_sec": "伤害随时间每秒增加值。"
+  },
+
+  "economy": {
+    "__comment": "局内经济掉落参数。",
+    "gold_start": 60,
+    "_desc_gold_start": "开局初始金币。",
+    "gold_drop_min": 5,
+    "_desc_gold_drop_min": "单个敌人掉落金币最小值。",
+    "gold_drop_max": 10,
+    "_desc_gold_drop_max": "单个敌人掉落金币最大值。",
+    "xp_drop_min": 3.2,
+    "_desc_xp_drop_min": "单个敌人掉落经验最小值。",
+    "xp_drop_max": 5.4,
+    "_desc_xp_drop_max": "单个敌人掉落经验最大值。"
+  },
+
+  "shop": {
+    "__comment": "局内商店与随机强化价格模型。",
+    "hull_upgrade": {
+      "base_cost": 45,
+      "_desc_base_cost": "车体升级初始价格。",
+      "cost_growth": 1.42,
+      "_desc_cost_growth": "每级价格指数增长系数。",
+      "max_hp_add": 34,
+      "_desc_max_hp_add": "每级增加最大生命，并同步修复同等数值生命。"
+    },
+    "armor_upgrade": {
+      "base_cost": 58,
+      "_desc_base_cost": "装甲升级初始价格。",
+      "cost_growth": 1.5,
+      "_desc_cost_growth": "每级价格指数增长系数。",
+      "armor_add": 0.055,
+      "_desc_armor_add": "每级增加的伤害减免比例。",
+      "armor_cap": 0.6,
+      "_desc_armor_cap": "伤害减免上限。"
+    },
+    "repair": {
+      "cost": 30,
+      "_desc_cost": "应急维修固定成本。",
+      "heal_ratio": 0.3,
+      "_desc_heal_ratio": "恢复最大生命百分比。"
+    },
+    "random_offer_cost_formula": {
+      "__comment": "随机强化价格区间。最终价格 = base + floor(level × level_multiplier)。",
+      "base_min": 68,
+      "_desc_base_min": "随机项基础价下限。",
+      "base_max": 80,
+      "_desc_base_max": "随机项基础价上限。",
+      "level_multiplier_min": 2.4,
+      "_desc_level_multiplier_min": "关卡等级系数下限。",
+      "level_multiplier_max": 2.8,
+      "_desc_level_multiplier_max": "关卡等级系数上限。"
+    }
+  }
+}

@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>战车割草原型</title>
+  <style>
+    :root {
+      --bg: #121417;
+      --panel: #1d232b;
+      --text: #e8edf3;
+      --muted: #97a3b4;
+      --accent: #f4a63a;
+      --hp: #ff4f68;
+      --xp: #56e39f;
+      --enemy: #d45cff;
+      --tank: #ffd86e;
+      --shell: #ff914d;
+      --sub: #7fd6ff;
+      --se: #b0ffb8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at top, #1a2230, var(--bg) 60%);
+      display: grid;
+      place-items: center;
+    }
+
+    .wrap {
+      width: min(100vw, 980px);
+      padding: 16px;
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .panel {
+      background: linear-gradient(180deg, #232a34, var(--panel));
+      border: 1px solid #303948;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .bars {
+      display: grid;
+      gap: 8px;
+    }
+
+    .bar {
+      height: 12px;
+      width: 100%;
+      border-radius: 999px;
+      background: #11161f;
+      overflow: hidden;
+      border: 1px solid #2d3646;
+    }
+
+    .fill {
+      height: 100%;
+      width: 0%;
+      transition: width 80ms linear;
+    }
+
+    .hp-fill {
+      background: linear-gradient(90deg, #f87171, var(--hp));
+    }
+
+    .xp-fill {
+      background: linear-gradient(90deg, #7ef7b8, var(--xp));
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 14px;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid #2d3646;
+      background: #0d1118;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+    }
+
+    .tips {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .shop {
+      margin-top: 10px;
+      display: grid;
+      gap: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 12, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      padding: 16px;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .card {
+      width: min(680px, 100%);
+      background: linear-gradient(180deg, #262f3c, #1a222d);
+      border: 1px solid #3a4658;
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .card h2 {
+      margin: 4px 0 10px;
+      font-size: 24px;
+    }
+
+    .choices {
+      display: grid;
+      gap: 10px;
+    }
+
+    .choice {
+      text-align: left;
+      border: 1px solid #445067;
+      background: #1e2835;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    .choice:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .choice b {
+      color: #ffe1a2;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hud">
+      <div class="panel bars">
+        <div>生命值</div>
+        <div class="bar"><div id="hpFill" class="fill hp-fill"></div></div>
+        <div>经验值</div>
+        <div class="bar"><div id="xpFill" class="fill xp-fill"></div></div>
+      </div>
+      <div class="panel meta" id="meta"></div>
+    </div>
+    <canvas id="game" width="960" height="540"></canvas>
+    <div class="tips">移动：WASD / 方向键。每次升级先选系统，再选择对应强化。`AI模组` 下有电磁压制/弹药感电/理财专家三选一。金币可用于生命升级（快捷键 1/2/3）。</div>
+    <div class="shop panel">
+      <button class="choice" id="buyHullBtn"></button>
+      <button class="choice" id="buyArmorBtn"></button>
+      <button class="choice" id="buyRepairBtn"></button>
+    </div>
+  </div>
+
+  <div id="levelUpOverlay" class="overlay">
+    <div class="card">
+      <h2 id="levelUpTitle">升级：选择一个强化方向</h2>
+      <div class="choices" id="choices"></div>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <h2>战车被击毁</h2>
+      <p id="gameOverStats"></p>
+      <button class="choice" id="restartBtn"><b>重新开始</b></button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const hpFill = document.getElementById("hpFill");
+    const xpFill = document.getElementById("xpFill");
+    const metaEl = document.getElementById("meta");
+    const levelUpOverlay = document.getElementById("levelUpOverlay");
+    const levelUpTitle = document.getElementById("levelUpTitle");
+    const choicesEl = document.getElementById("choices");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const gameOverStats = document.getElementById("gameOverStats");
+    const restartBtn = document.getElementById("restartBtn");
+    const buyHullBtn = document.getElementById("buyHullBtn");
+    const buyArmorBtn = document.getElementById("buyArmorBtn");
+    const buyRepairBtn = document.getElementById("buyRepairBtn");
+
+    const KEYMAP = {
+      ArrowUp: "up",
+      ArrowDown: "down",
+      ArrowLeft: "left",
+      ArrowRight: "right",
+      w: "up",
+      s: "down",
+      a: "left",
+      d: "right",
+    };
+
+    const state = {
+      running: true,
+      paused: false,
+      gameOver: false,
+      time: 0,
+      score: 0,
+      enemiesKilled: 0,
+      gold: 0,
+      level: 1,
+      xp: 0,
+      xpNeed: 12,
+      spawnTimer: 0,
+      spawnInterval: 0.75,
+      keys: new Set(),
+      player: null,
+      enemies: [],
+      bullets: [],
+      drops: [],
+      effects: [],
+      build: {
+        mainLevel: 1,
+        subLevel: 0,
+        aiLevel: 0,
+      },
+      upgrades: {
+        hullLevel: 0,
+        armorLevel: 0,
+      },
+    };
+
+    function resetGame() {
+      state.running = true;
+      state.paused = false;
+      state.gameOver = false;
+      state.time = 0;
+      state.score = 0;
+      state.enemiesKilled = 0;
+      state.gold = 0;
+      state.level = 1;
+      state.xp = 0;
+      state.xpNeed = 12;
+      state.spawnTimer = 0;
+      state.spawnInterval = 0.75;
+      state.keys.clear();
+      state.enemies = [];
+      state.bullets = [];
+      state.drops = [];
+      state.effects = [];
+      state.build.mainLevel = 1;
+      state.build.subLevel = 0;
+      state.build.aiLevel = 0;
+      state.upgrades.hullLevel = 0;
+      state.upgrades.armorLevel = 0;
+      state.player = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        r: 13,
+        speed: 220,
+        hp: 160,
+        maxHp: 160,
+        armor: 0,
+        bodyContactCd: 0,
+        main: {
+          cd: 0,
+          interval: 0.42,
+          damage: 14,
+          speed: 460,
+          pierce: 1,
+        },
+        sub: {
+          enabled: false,
+          cd: 0,
+          interval: 1.15,
+          damage: 11,
+          speed: 370,
+          missiles: 1,
+        },
+        ai: {
+          em: {
+            level: 0,
+            cd: 0,
+            interval: 12,
+            duration: 1.6,
+          },
+          shock: {
+            level: 0,
+            cd: 0,
+            interval: 13,
+            duration: 5,
+            buffTimer: 0,
+            shockDuration: 2.8,
+            extraDamage: 4,
+            haste: 0.12,
+          },
+          finance: {
+            level: 0,
+            cd: 0,
+            interval: 12,
+            duration: 6,
+            buffTimer: 0,
+            pickupBonus: 92,
+            interestRate: 0.018,
+            interestAcc: 0,
+          },
+        },
+      };
+      refreshShopUi();
+      levelUpOverlay.classList.remove("active");
+      gameOverOverlay.classList.add("hidden");
+      gameOverOverlay.classList.remove("active");
+    }
+
+    function rand(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function dist(a, b) {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return Math.hypot(dx, dy);
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function nearestEnemy(fromX, fromY) {
+      if (!state.enemies.length) return null;
+      let best = state.enemies[0];
+      let bestD = Infinity;
+      for (const e of state.enemies) {
+        const d = Math.hypot(e.x - fromX, e.y - fromY);
+        if (d < bestD) {
+          bestD = d;
+          best = e;
+        }
+      }
+      return best;
+    }
+
+    function spawnEnemy() {
+      const side = Math.floor(Math.random() * 4);
+      let x = 0, y = 0;
+      if (side === 0) {
+        x = rand(0, canvas.width);
+        y = -20;
+      } else if (side === 1) {
+        x = canvas.width + 20;
+        y = rand(0, canvas.height);
+      } else if (side === 2) {
+        x = rand(0, canvas.width);
+        y = canvas.height + 20;
+      } else {
+        x = -20;
+        y = rand(0, canvas.height);
+      }
+
+      const scale = 1 + state.time * 0.01;
+      state.enemies.push({
+        x,
+        y,
+        r: rand(9, 14),
+        hp: 20 * scale,
+        speed: rand(55, 95) + state.time * 1.4,
+        damage: 7 + state.time * 0.05,
+        stunTimer: 0,
+        shockTimer: 0,
+      });
+    }
+
+    function shootMainAt(target) {
+      const p = state.player;
+      const dx = target.x - p.x;
+      const dy = target.y - p.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      state.bullets.push({
+        x: p.x,
+        y: p.y,
+        vx: (dx / d) * p.main.speed,
+        vy: (dy / d) * p.main.speed,
+        r: 4,
+        damage: p.main.damage,
+        life: 1.3,
+        pierce: p.main.pierce,
+        kind: "main",
+        inflictsShock: isShockBuffActive(),
+      });
+    }
+
+    function shootSub() {
+      const p = state.player;
+      for (let i = 0; i < p.sub.missiles; i++) {
+        const t = nearestEnemy(p.x + rand(-20, 20), p.y + rand(-20, 20));
+        if (!t) return;
+        const dx = t.x - p.x;
+        const dy = t.y - p.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const jitter = rand(-0.12, 0.12);
+        const cos = Math.cos(jitter);
+        const sin = Math.sin(jitter);
+        const nx = dx / d;
+        const ny = dy / d;
+        state.bullets.push({
+          x: p.x,
+          y: p.y,
+          vx: (nx * cos - ny * sin) * p.sub.speed,
+          vy: (nx * sin + ny * cos) * p.sub.speed,
+          r: 5,
+          damage: p.sub.damage,
+          life: 1.5,
+          pierce: 1,
+          kind: "sub",
+          inflictsShock: isShockBuffActive(),
+        });
+      }
+    }
+
+    function triggerElectroMagPulse() {
+      const p = state.player;
+      const em = p.ai.em;
+      state.effects.push({
+        kind: "em",
+        life: 0.45,
+      });
+      for (const e of state.enemies) {
+        e.stunTimer = Math.max(e.stunTimer, em.duration);
+      }
+    }
+
+    function isShockBuffActive() {
+      const shock = state.player.ai.shock;
+      return shock.level > 0 && shock.buffTimer > 0;
+    }
+
+    function getPickupBonus() {
+      const finance = state.player.ai.finance;
+      if (finance.level <= 0 || finance.buffTimer <= 0) return 0;
+      return finance.pickupBonus;
+    }
+
+    function makeSystemUpgrades() {
+      const p = state.player;
+      return [
+        {
+          key: "main",
+          title: "主炮强化",
+          desc: "伤害+5，射速+10%，穿透+1(每3级)。",
+          apply: () => {
+            state.build.mainLevel += 1;
+            p.main.damage += 5;
+            p.main.interval = Math.max(0.12, p.main.interval * 0.9);
+            if (state.build.mainLevel % 3 === 0) p.main.pierce += 1;
+          },
+        },
+        {
+          key: "sub",
+          title: "副炮强化",
+          desc: "解锁并强化导弹：数量提升，冷却降低。",
+          apply: () => {
+            state.build.subLevel += 1;
+            p.sub.enabled = true;
+            if (state.build.subLevel % 2 === 0) p.sub.missiles += 1;
+            p.sub.interval = Math.max(0.42, p.sub.interval * 0.88);
+            p.sub.damage += 3;
+          },
+        },
+        {
+          key: "ai",
+          title: "AI模组",
+          desc: "进入AI能力三选一：电磁压制 / 弹药感电 / 理财专家。",
+          apply: showAiUpgradeChoices,
+        },
+      ];
+    }
+
+    function gainXp(amount) {
+      state.xp += amount;
+      while (state.xp >= state.xpNeed) {
+        state.xp -= state.xpNeed;
+        state.level += 1;
+        state.xpNeed = Math.floor(state.xpNeed * 1.28 + 5);
+        showSystemUpgradeChoices();
+      }
+    }
+
+    function makeAiUpgrades() {
+      const p = state.player;
+      const em = p.ai.em;
+      const shock = p.ai.shock;
+      const finance = p.ai.finance;
+      return [
+        {
+          key: "em",
+          title: "电磁压制",
+          desc:
+            "每隔 " +
+            em.interval.toFixed(1) +
+            "s 干扰全屏，敌人呆滞 " +
+            em.duration.toFixed(1) +
+            "s。升级：缩短间隔、延长呆滞。",
+          apply: () => {
+            state.build.aiLevel += 1;
+            em.level += 1;
+            em.interval = Math.max(4, em.interval * 0.9);
+            em.duration += 0.35;
+            if (em.level === 1 && em.cd <= 0) em.cd = 1.2;
+          },
+        },
+        {
+          key: "shock",
+          title: "弹药感电",
+          desc:
+            "每隔 " +
+            shock.interval.toFixed(1) +
+            "s 给主副炮附魔 " +
+            shock.duration.toFixed(1) +
+            "s。感电目标被后续攻击额外 +" +
+            shock.extraDamage.toFixed(0) +
+            " 伤害。",
+          apply: () => {
+            state.build.aiLevel += 1;
+            shock.level += 1;
+            shock.interval = Math.max(4, shock.interval * 0.92);
+            shock.duration += 0.8;
+            shock.shockDuration += 0.25;
+            shock.extraDamage += 2;
+            shock.haste = Math.min(0.45, shock.haste + 0.04);
+            if (shock.level === 1 && shock.cd <= 0) shock.cd = 1.6;
+          },
+        },
+        {
+          key: "finance",
+          title: "理财专家",
+          desc:
+            "每隔 " +
+            finance.interval.toFixed(1) +
+            "s 提升拾取范围 " +
+            finance.pickupBonus.toFixed(0) +
+            " 持续 " +
+            finance.duration.toFixed(1) +
+            "s，并每秒产出金币余额的 " +
+            (finance.interestRate * 100).toFixed(1) +
+            "%。",
+          apply: () => {
+            state.build.aiLevel += 1;
+            finance.level += 1;
+            finance.interval = Math.max(5, finance.interval * 0.92);
+            finance.duration += 1;
+            finance.pickupBonus += 28;
+            finance.interestRate += 0.006;
+            if (finance.level === 1 && finance.cd <= 0) finance.cd = 1.8;
+          },
+        },
+      ];
+    }
+
+    function showSystemUpgradeChoices() {
+      state.paused = true;
+      levelUpOverlay.classList.add("active");
+      levelUpTitle.textContent = "升级：先选择战车系统";
+      choicesEl.innerHTML = "";
+      const upgrades = makeSystemUpgrades();
+      for (const up of upgrades) {
+        const btn = document.createElement("button");
+        btn.className = "choice";
+        const lv =
+          up.key === "main"
+            ? state.build.mainLevel
+            : up.key === "sub"
+              ? state.build.subLevel
+              : state.build.aiLevel;
+        btn.innerHTML = "<b>" + up.title + "</b> (当前Lv." + lv + ")<br>" + up.desc;
+        btn.onclick = () => {
+          up.apply();
+          if (up.key !== "ai") {
+            levelUpOverlay.classList.remove("active");
+            state.paused = false;
+          }
+        };
+        choicesEl.appendChild(btn);
+      }
+    }
+
+    function showAiUpgradeChoices() {
+      levelUpTitle.textContent = "AI模组：三选一能力提升";
+      choicesEl.innerHTML = "";
+      const upgrades = makeAiUpgrades();
+      for (const up of upgrades) {
+        const btn = document.createElement("button");
+        btn.className = "choice";
+        const lv = up.key === "em" ? state.player.ai.em.level : up.key === "shock" ? state.player.ai.shock.level : state.player.ai.finance.level;
+        btn.innerHTML = "<b>" + up.title + "</b> (当前Lv." + lv + ")<br>" + up.desc;
+        btn.onclick = () => {
+          up.apply();
+          levelUpOverlay.classList.remove("active");
+          state.paused = false;
+        };
+        choicesEl.appendChild(btn);
+      }
+    }
+
+    function setGameOver() {
+      state.gameOver = true;
+      state.running = false;
+      state.paused = true;
+      gameOverStats.textContent =
+        "生存 " +
+        state.time.toFixed(1) +
+        " 秒，击毁 " +
+        state.enemiesKilled +
+        " 台敌机，等级 " +
+        state.level +
+        "，金币 " +
+        Math.floor(state.gold) +
+        "。";
+      gameOverOverlay.classList.remove("hidden");
+      gameOverOverlay.classList.add("active");
+    }
+
+    function update(dt) {
+      if (!state.running || state.paused) return;
+      const p = state.player;
+      state.time += dt;
+      state.spawnInterval = Math.max(0.18, 0.75 - state.time * 0.004);
+
+      let mx = 0, my = 0;
+      if (state.keys.has("up")) my -= 1;
+      if (state.keys.has("down")) my += 1;
+      if (state.keys.has("left")) mx -= 1;
+      if (state.keys.has("right")) mx += 1;
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        p.x += (mx / len) * p.speed * dt;
+        p.y += (my / len) * p.speed * dt;
+      }
+      p.x = clamp(p.x, p.r, canvas.width - p.r);
+      p.y = clamp(p.y, p.r, canvas.height - p.r);
+
+      state.spawnTimer -= dt;
+      while (state.spawnTimer <= 0) {
+        spawnEnemy();
+        if (state.time > 20 && Math.random() < 0.5) spawnEnemy();
+        state.spawnTimer += state.spawnInterval;
+      }
+
+      p.main.cd -= dt;
+      if (p.main.cd <= 0) {
+        const t = nearestEnemy(p.x, p.y);
+        if (t) {
+          shootMainAt(t);
+          const haste = isShockBuffActive() ? 1 + p.ai.shock.haste : 1;
+          p.main.cd += p.main.interval / haste;
+        }
+      }
+
+      if (p.sub.enabled) {
+        p.sub.cd -= dt;
+        if (p.sub.cd <= 0) {
+          shootSub();
+          const haste = isShockBuffActive() ? 1 + p.ai.shock.haste : 1;
+          p.sub.cd += p.sub.interval / haste;
+        }
+      }
+
+      if (p.ai.em.level > 0) {
+        p.ai.em.cd -= dt;
+        if (p.ai.em.cd <= 0) {
+          triggerElectroMagPulse();
+          p.ai.em.cd += p.ai.em.interval;
+        }
+      }
+
+      if (p.ai.shock.level > 0) {
+        p.ai.shock.cd -= dt;
+        p.ai.shock.buffTimer = Math.max(0, p.ai.shock.buffTimer - dt);
+        if (p.ai.shock.cd <= 0) {
+          p.ai.shock.buffTimer = p.ai.shock.duration;
+          p.ai.shock.cd += p.ai.shock.interval;
+        }
+      }
+
+      if (p.ai.finance.level > 0) {
+        p.ai.finance.cd -= dt;
+        p.ai.finance.buffTimer = Math.max(0, p.ai.finance.buffTimer - dt);
+        if (p.ai.finance.cd <= 0) {
+          p.ai.finance.buffTimer = p.ai.finance.duration;
+          p.ai.finance.cd += p.ai.finance.interval;
+        }
+        if (p.ai.finance.buffTimer > 0) {
+          p.ai.finance.interestAcc += dt;
+          while (p.ai.finance.interestAcc >= 1) {
+            state.gold += state.gold * p.ai.finance.interestRate;
+            p.ai.finance.interestAcc -= 1;
+          }
+        } else {
+          p.ai.finance.interestAcc = 0;
+        }
+      }
+
+      for (const b of state.bullets) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt;
+      }
+      state.bullets = state.bullets.filter(
+        (b) =>
+          b.life > 0 &&
+          b.x > -30 &&
+          b.x < canvas.width + 30 &&
+          b.y > -30 &&
+          b.y < canvas.height + 30
+      );
+
+      for (const e of state.enemies) {
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+        e.shockTimer = Math.max(0, e.shockTimer - dt);
+        if (e.stunTimer > 0) continue;
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        e.x += (dx / d) * e.speed * dt;
+        e.y += (dy / d) * e.speed * dt;
+      }
+
+      p.bodyContactCd -= dt;
+      for (const e of state.enemies) {
+        if (dist(e, p) < e.r + p.r) {
+          if (p.bodyContactCd <= 0) {
+            const reduced = e.damage * (1 - p.armor);
+            p.hp -= reduced;
+            p.bodyContactCd = 0.2;
+            if (p.hp <= 0) {
+              p.hp = 0;
+              setGameOver();
+              return;
+            }
+          }
+        }
+      }
+
+      for (const b of state.bullets) {
+        for (const e of state.enemies) {
+          if (e.hp <= 0) continue;
+          if (dist(b, e) < e.r + b.r) {
+            const shockBonus = e.shockTimer > 0 ? p.ai.shock.extraDamage : 0;
+            e.hp -= b.damage + shockBonus;
+            if (b.inflictsShock && p.ai.shock.level > 0) {
+              e.shockTimer = Math.max(e.shockTimer, p.ai.shock.shockDuration);
+            }
+            b.pierce -= 1;
+            if (b.pierce < 0) b.life = 0;
+          }
+        }
+      }
+
+      for (const e of state.enemies) {
+        if (e.hp <= 0) {
+          state.score += 10;
+          state.enemiesKilled += 1;
+          state.drops.push({
+            x: e.x,
+            y: e.y,
+            r: 4,
+            xp: 3 + Math.random() * 2,
+            gold: 4 + Math.random() * 5,
+          });
+        }
+      }
+      state.enemies = state.enemies.filter((e) => e.hp > 0);
+
+      for (const d of state.drops) {
+        const pickupRange = p.r + 24 + getPickupBonus();
+        if (dist(d, p) < pickupRange) {
+          const dx = p.x - d.x;
+          const dy = p.y - d.y;
+          const dd = Math.max(1, Math.hypot(dx, dy));
+          const pull = 260 + getPickupBonus() * 0.9;
+          d.x += (dx / dd) * pull * dt;
+          d.y += (dy / dd) * pull * dt;
+        }
+      }
+
+      const remainDrops = [];
+      for (const d of state.drops) {
+        if (dist(d, p) < p.r + d.r + 2) {
+          gainXp(d.xp);
+          state.gold += d.gold;
+        } else {
+          remainDrops.push(d);
+        }
+      }
+      state.drops = remainDrops;
+
+      for (const fx of state.effects) {
+        fx.life -= dt;
+      }
+      state.effects = state.effects.filter((f) => f.life > 0);
+    }
+
+    function drawGrid() {
+      const s = 40;
+      ctx.save();
+      ctx.strokeStyle = "rgba(150, 170, 200, 0.08)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += s) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += s) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawGrid();
+
+      for (const fx of state.effects) {
+        if (fx.kind === "em") {
+          const alpha = fx.life / 0.45;
+          ctx.fillStyle = "rgba(143, 219, 255, " + (0.18 * alpha).toFixed(3) + ")";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+
+      for (const d of state.drops) {
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fillStyle = "#7ef7b8";
+        ctx.fill();
+      }
+
+      for (const e of state.enemies) {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        ctx.fillStyle = e.stunTimer > 0 ? "#8fd7ff" : e.shockTimer > 0 ? "#fff18f" : "#d45cff";
+        ctx.fill();
+      }
+
+      for (const b of state.bullets) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = b.kind === "main" ? "#ff914d" : "#7fd6ff";
+        ctx.fill();
+      }
+
+      const p = state.player;
+      if (p.ai.finance.level > 0 && p.ai.finance.buffTimer > 0) {
+        const pickupRange = p.r + 24 + getPickupBonus();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, pickupRange, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(126, 247, 184, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = "#ffd86e";
+      ctx.fillRect(-12, -10, 24, 20);
+      ctx.fillStyle = "#282f3b";
+      ctx.fillRect(-3, -14, 6, 11);
+      ctx.fillRect(-15, -8, 3, 6);
+      ctx.fillRect(12, -8, 3, 6);
+      ctx.restore();
+
+      hpFill.style.width = ((p.hp / p.maxHp) * 100).toFixed(1) + "%";
+      xpFill.style.width = ((state.xp / state.xpNeed) * 100).toFixed(1) + "%";
+      metaEl.textContent =
+        "时间 " +
+        state.time.toFixed(1) +
+        "s  |  等级 " +
+        state.level +
+        "  |  击毁 " +
+        state.enemiesKilled +
+        "  |  金币 " +
+        Math.floor(state.gold) +
+        "  |  生命 " +
+        Math.ceil(p.hp) +
+        "/" +
+        p.maxHp +
+        "  |  主炮Lv." +
+        state.build.mainLevel +
+        " 副炮Lv." +
+        state.build.subLevel +
+        " AILv." +
+        state.build.aiLevel;
+      refreshShopUi();
+    }
+
+    function getHullCost() {
+      return Math.floor(40 * Math.pow(1.4, state.upgrades.hullLevel));
+    }
+
+    function getArmorCost() {
+      return Math.floor(55 * Math.pow(1.5, state.upgrades.armorLevel));
+    }
+
+    function getRepairCost() {
+      return 24;
+    }
+
+    function buyHullUpgrade() {
+      const cost = getHullCost();
+      if (state.gold < cost || !state.running || state.gameOver) return;
+      state.gold -= cost;
+      state.upgrades.hullLevel += 1;
+      state.player.maxHp += 30;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 30);
+    }
+
+    function buyArmorUpgrade() {
+      const cost = getArmorCost();
+      if (state.gold < cost || !state.running || state.gameOver) return;
+      state.gold -= cost;
+      state.upgrades.armorLevel += 1;
+      state.player.armor = Math.min(0.55, state.player.armor + 0.06);
+    }
+
+    function buyRepair() {
+      const cost = getRepairCost();
+      const p = state.player;
+      if (state.gold < cost || !state.running || state.gameOver || p.hp >= p.maxHp) return;
+      state.gold -= cost;
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.28);
+    }
+
+    function refreshShopUi() {
+      const p = state.player;
+      if (!p) return;
+
+      const hullCost = getHullCost();
+      const armorCost = getArmorCost();
+      const repairCost = getRepairCost();
+
+      buyHullBtn.innerHTML =
+        "<b>1. 车体扩容 Lv." +
+        state.upgrades.hullLevel +
+        "</b><br>+30 最大生命，立即修复30<br>花费: " +
+        hullCost +
+        " 金币";
+      buyArmorBtn.innerHTML =
+        "<b>2. 装甲强化 Lv." +
+        state.upgrades.armorLevel +
+        "</b><br>碰撞减伤 +6%（上限55%）<br>花费: " +
+        armorCost +
+        " 金币";
+      buyRepairBtn.innerHTML =
+        "<b>3. 应急维修</b><br>恢复 28% 最大生命<br>花费: " +
+        repairCost +
+        " 金币";
+
+      buyHullBtn.classList.toggle("disabled", state.gold < hullCost || state.gameOver);
+      buyArmorBtn.classList.toggle("disabled", state.gold < armorCost || state.gameOver);
+      buyRepairBtn.classList.toggle(
+        "disabled",
+        state.gold < repairCost || state.gameOver || p.hp >= p.maxHp
+      );
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.033, (now - last) / 1000);
+      last = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "1") {
+        buyHullUpgrade();
+        return;
+      }
+      if (e.key === "2") {
+        buyArmorUpgrade();
+        return;
+      }
+      if (e.key === "3") {
+        buyRepair();
+        return;
+      }
+      const key = KEYMAP[e.key];
+      if (key) {
+        state.keys.add(key);
+        e.preventDefault();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      const key = KEYMAP[e.key];
+      if (key) {
+        state.keys.delete(key);
+        e.preventDefault();
+      }
+    });
+
+    restartBtn.addEventListener("click", () => {
+      resetGame();
+    });
+    buyHullBtn.addEventListener("click", buyHullUpgrade);
+    buyArmorBtn.addEventListener("click", buyArmorUpgrade);
+    buyRepairBtn.addEventListener("click", buyRepair);
+
+    resetGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

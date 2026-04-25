@@ -1,0 +1,139 @@
+<view class="page">
+  <view wx:if="{{screen === 'login'}}" class="screen login-screen">
+    <view class="hero">
+      <view class="tag">NEON WASTELAND</view>
+      <view class="title">废土霓虹战车</view>
+      <view class="sub">先跑通小程序试跑闭环，再逐步接入存档、掉落、装备与商业化。</view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">账号绑定</view>
+      <view class="card-desc">{{accountHint}}</view>
+      <view class="mini-info">当前：{{accountLabel}} · ID {{accountId}}</view>
+    </view>
+
+    <button class="primary-btn" bindtap="goLobby">进入大厅</button>
+  </view>
+
+  <view wx:if="{{screen === 'lobby'}}" class="screen lobby-screen">
+    <view class="top-hero">
+      <view class="tag">GARAGE</view>
+      <view class="title">战车大厅</view>
+      <view class="sub">地图入口、战车整备、背包与账号状态都在这里完成。</view>
+    </view>
+
+    <view class="grid">
+      <view class="card wide">
+        <view class="card-title">地图入口</view>
+        <view class="map-chips">
+          <button
+            wx:for="{{mapCards}}"
+            wx:key="id"
+            class="chip {{selectedMapId === item.id ? 'active' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="selectMap"
+          >{{item.name}}</button>
+        </view>
+        <view class="field">
+          <view class="field-label">地图等级</view>
+          <slider min="1" max="100" step="1" value="{{selectedMapLevel}}" bindchange="onMapLevelChange" activeColor="#64e6ff" backgroundColor="#25324a" blockColor="#d8fbff" />
+        </view>
+        <view class="mini-info">{{mapGateText}}</view>
+        <view class="mini-info success">{{mapHintText}}</view>
+      </view>
+
+      <view class="card">
+        <view class="card-title">战车整备</view>
+        <view class="equip-list">
+          <view class="equip-item"><text>主炮</text><text>未装备</text></view>
+          <view class="equip-item"><text>副炮</text><text>未装备</text></view>
+          <view class="equip-item"><text>AI</text><text>未装备</text></view>
+          <view class="equip-item"><text>底盘</text><text>新手底盘</text></view>
+          <view class="equip-item"><text>发动机</text><text>基础型</text></view>
+          <view class="equip-item"><text>装甲</text><text>轻装甲</text></view>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="card-title">账号与等级</view>
+        <view class="mini-info">账号：{{accountLabel}}</view>
+        <view class="mini-info">战车等级：Lv.{{selectedMapLevel}}</view>
+        <view class="mini-info">仓储资金：{{warehouseGold}}</view>
+        <view class="mini-info">背包：{{inventorySummary}}</view>
+        <button class="secondary-btn" bindtap="goBattle">开始出击</button>
+      </view>
+
+      <view class="card">
+        <view class="card-title">战斗准备</view>
+        <view class="card-desc">{{loadoutText}}</view>
+        <button class="secondary-btn" bindtap="goBattle">进入战斗</button>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{screen === 'battle'}}" class="battle-shell">
+    <view class="hud">
+      <view class="panel">
+        <view class="label">生命值</view>
+        <view class="bar"><view class="fill hp" style="width: {{hpPercent}}%;"></view></view>
+        <view class="label">经验值</view>
+        <view class="bar"><view class="fill xp" style="width: {{xpPercent}}%;"></view></view>
+        <view class="label">主炮填装</view>
+        <view class="bar"><view class="fill reload" style="width: {{reloadPercent}}%;"></view></view>
+        <view class="ammo">{{ammoText}}</view>
+      </view>
+      <view class="panel meta">{{metaText}}</view>
+    </view>
+
+    <canvas class="battle-canvas" canvas-id="battleCanvas" type="2d"></canvas>
+
+    <view class="ammo-rack">
+      <view class="rack-title">主炮弹药舱</view>
+      <view class="rack-text">{{leftAmmoText}}</view>
+      <view class="rack-bar"><view class="fill reload" style="width: {{reloadPercent}}%;"></view></view>
+      <view class="shell-list">
+        <block wx:for="{{shells}}" wx:key="index">
+          <view class="shell {{item.empty ? 'empty' : ''}}"></view>
+        </block>
+      </view>
+    </view>
+
+    <view class="shop-dock">
+      <view class="dock-help" bindtap="openShopHelp">?</view>
+      <button class="choice" bindtap="buyHull">车体扩容</button>
+      <button class="choice" bindtap="buyArmor">装甲强化</button>
+      <button class="choice" bindtap="buyRepair">应急维修</button>
+      <button class="choice" bindtap="buyRandom">随机强化</button>
+    </view>
+
+    <view class="joystick-wrap">
+      <view class="joystick-pad" bindtouchstart="joystickStart" bindtouchmove="joystickMove" bindtouchend="joystickEnd" bindtouchcancel="joystickEnd">
+        <view class="joystick-knob" style="transform: translate({{joystickX}}px, {{joystickY}}px);"></view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{screen === 'settlement'}}" class="screen settlement-screen">
+    <view class="hero">
+      <view class="tag">战斗报告</view>
+      <view class="title">战斗结算</view>
+      <view class="sub">{{settlementText}}</view>
+    </view>
+    <view class="card">
+      <view class="card-title">本局摘要</view>
+      <view class="mini-info">战斗时长、击杀数、金币与仓储资金将记录在这里。</view>
+    </view>
+    <button class="primary-btn" bindtap="goLobby">返回大厅</button>
+  </view>
+
+  <view wx:if="{{showHelp}}" class="help-mask" bindtap="closeShopHelp">
+    <view class="help-card" catchtap="noop">
+      <view class="help-title">升级说明</view>
+      <view class="help-item">1. 车体扩容：提升生命上限。</view>
+      <view class="help-item">2. 装甲强化：降低受伤比例。</view>
+      <view class="help-item">3. 应急维修：恢复最大生命的一部分。</view>
+      <view class="help-item">4. 随机强化：试跑阶段的临时增益入口。</view>
+      <button class="primary-btn" bindtap="closeShopHelp">关闭</button>
+    </view>
+  </view>
+</view>

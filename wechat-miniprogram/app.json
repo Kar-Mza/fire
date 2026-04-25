@@ -1,0 +1,11 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "废土霓虹战车",
+    "navigationBarBackgroundColor": "#0a0c11",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#0a0c11"
+  }
+}
